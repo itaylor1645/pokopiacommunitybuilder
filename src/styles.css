@@ -1,0 +1,333 @@
+:root {
+  color: #edf4ef;
+  background: #111614;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  border: 1px solid #4c5e56;
+  background: #202925;
+  border-radius: 6px;
+  color: #edf4ef;
+  cursor: pointer;
+  min-height: 32px;
+  padding: 5px 10px;
+}
+
+button:hover {
+  background: #29352f;
+  border-color: #89a494;
+}
+
+input,
+select {
+  background: #151c19;
+  border: 1px solid #425149;
+  border-radius: 6px;
+  color: #edf4ef;
+  min-height: 34px;
+  padding: 6px 8px;
+  width: 100%;
+}
+
+input::placeholder {
+  color: #819189;
+}
+
+header {
+  align-items: center;
+  background: #161d1a;
+  border-bottom: 1px solid #2c3933;
+  display: flex;
+  justify-content: space-between;
+  min-height: 74px;
+  padding: 12px 18px;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 22px;
+}
+
+h2 {
+  font-size: 16px;
+}
+
+header p,
+.panel-heading p,
+.pokemon-card p,
+.slot p,
+small {
+  color: #a5b6ad;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 330px) minmax(380px, 1fr) minmax(300px, 390px);
+  height: calc(100vh - 74px);
+  min-height: 600px;
+}
+
+.sidebar,
+.panel {
+  overflow: auto;
+  padding: 14px;
+}
+
+.left {
+  border-right: 1px solid #2c3933;
+}
+
+.right {
+  border-left: 1px solid #2c3933;
+}
+
+.sidebar {
+  background: #141a17;
+}
+
+.panel {
+  background: #101513;
+}
+
+.tree-group,
+.home-node,
+.pokemon-card,
+.slot {
+  border-radius: 8px;
+}
+
+.tree-group {
+  margin-top: 10px;
+}
+
+.area-row,
+.home-row,
+.panel-heading,
+.controls-row,
+.slot-actions,
+.pokemon-line {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.area-row,
+.home-row {
+  min-height: 34px;
+}
+
+.area-row strong,
+.home-row span {
+  flex: 1;
+}
+
+.icon-button {
+  min-height: 28px;
+  min-width: 28px;
+  padding: 0;
+}
+
+.home-list {
+  margin-left: 20px;
+}
+
+.home-node {
+  border: 1px solid transparent;
+  margin: 4px 0;
+  padding: 3px;
+}
+
+.home-node.selected {
+  background: #23332b;
+  border-color: #75a084;
+}
+
+.tree-pokemon {
+  display: grid;
+  gap: 5px;
+  margin: 5px 0 8px 30px;
+}
+
+.panel-heading {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.home-name {
+  font-size: 22px;
+  font-weight: 700;
+  margin-top: 4px;
+}
+
+.danger {
+  border-color: #9b5c55;
+  color: #ffb8af;
+}
+
+.controls-row {
+  background: #171f1b;
+  border: 1px solid #2f3c36;
+  border-radius: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px;
+}
+
+.controls-row label {
+  display: grid;
+  gap: 4px;
+  width: 120px;
+}
+
+.message {
+  background: #352d16;
+  border: 1px solid #a9862d;
+  border-radius: 8px;
+  color: #ffe7a8;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+}
+
+.slots {
+  display: grid;
+  gap: 12px;
+}
+
+.slot {
+  background: #171f1b;
+  border: 1px solid #2f3c36;
+  min-height: 110px;
+  padding: 12px;
+}
+
+.slot-actions {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.empty-slot,
+.empty-state {
+  color: #91a197;
+}
+
+.empty-state {
+  display: grid;
+  gap: 8px;
+  place-content: center;
+  text-align: center;
+  height: 100%;
+}
+
+.right {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.available-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pool-summary {
+  align-items: center;
+  color: #a5b6ad;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  min-height: 34px;
+}
+
+.sort-note {
+  background: #1b241f;
+  border: 1px solid #2f3c36;
+  border-radius: 6px;
+  color: #a5b6ad;
+  padding: 8px;
+}
+
+.pokemon-card {
+  background: #171f1b;
+  border: 1px solid #2f3c36;
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+}
+
+.pokemon-card:hover {
+  border-color: #75a084;
+}
+
+.pokemon-line {
+  flex-wrap: wrap;
+}
+
+.mono {
+  color: #c8d8cf;
+  font-family: "Cascadia Mono", Consolas, monospace;
+}
+
+.habitat {
+  color: #8ed2a2;
+}
+
+.badge,
+.warning {
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 12px;
+  line-height: 1;
+  padding: 3px 6px;
+}
+
+.badge {
+  background: #263048;
+  border: 1px solid #6175a7;
+  color: #dce6ff;
+}
+
+.warning {
+  background: #3a2a10;
+  border: 1px solid #d6a647;
+  color: #ffd88b;
+  font-weight: 700;
+}
+
+.missing {
+  color: #ff9c91;
+}
+
+@media (max-width: 1040px) {
+  .layout {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+
+  .sidebar,
+  .panel {
+    border: 0;
+    min-height: 420px;
+  }
+}
