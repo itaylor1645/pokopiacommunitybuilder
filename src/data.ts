@@ -19,6 +19,7 @@ export type Home = {
   name: string;
   size: 1 | 2 | 4;
   pokemonIds: string[];
+  awesomePokemonIds: string[];
 };
 
 export type Area = {
@@ -44,6 +45,10 @@ export const STORAGE_KEY = "pokopia-community-builder:v1";
 
 export function normalize(value: string): string {
   return value.trim().toLocaleLowerCase();
+}
+
+function slug(value: string): string {
+  return normalize(value).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
 function parseCsv(text: string): string[][] {
@@ -85,6 +90,11 @@ export function loadPokemon(): Pokemon[] {
   const headers = rows[0].map((header) => normalize(header));
 
   const at = (row: string[], header: string) => row[headers.indexOf(normalize(header))]?.trim() ?? "";
+  const numberCounts = new Map<string, number>();
+  rows.slice(1).forEach((row) => {
+    const displayNumber = at(row, "Number");
+    numberCounts.set(displayNumber, (numberCounts.get(displayNumber) ?? 0) + 1);
+  });
 
   return rows.slice(1).map((row) => {
     const displayNumber = at(row, "Number");
@@ -95,7 +105,7 @@ export function loadPokemon(): Pokemon[] {
     const idealHabitat = at(row, "Ideal Habitat");
 
     return {
-      id: displayNumber,
+      id: numberCounts.get(displayNumber) === 1 ? displayNumber : `${displayNumber}-${slug(at(row, "Name"))}`,
       number: Number(displayNumber.replace(/\D/g, "")),
       displayNumber,
       name: at(row, "Name"),
@@ -122,7 +132,18 @@ export function loadAssignments(): AssignmentState {
 
   try {
     const parsed = JSON.parse(raw) as AssignmentState;
-    const knownAreas = new Map(parsed.areas.map((area) => [area.id, area]));
+    const knownAreas = new Map(
+      parsed.areas.map((area) => [
+        area.id,
+        {
+          ...area,
+          homes: area.homes.map((home) => ({
+            ...home,
+            awesomePokemonIds: (home.awesomePokemonIds ?? []).filter((id) => home.pokemonIds.includes(id)),
+          })),
+        },
+      ]),
+    );
     return {
       version: 1,
       areas: DEFAULT_AREAS.map((area) => knownAreas.get(area.id) ?? { ...area, homes: [] }),

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import {
   Area,
   AssignmentState,
@@ -11,13 +11,36 @@ import {
   sharedFavorites,
   specialtyBadges,
 } from "./data";
+import { POKEMON_TYPES } from "./typeData";
 
 const pokemon = loadPokemon();
 const pokemonById = new Map(pokemon.map((entry) => [entry.id, entry]));
+const TYPE_COLORS: Record<string, string> = {
+  normal: "#A8A77A",
+  fire: "#EE8130",
+  water: "#6390F0",
+  electric: "#F7D02C",
+  grass: "#7AC74C",
+  ice: "#96D9D6",
+  fighting: "#C22E28",
+  poison: "#A33EA1",
+  ground: "#E2BF65",
+  flying: "#A98FF3",
+  psychic: "#F95587",
+  bug: "#A6B91A",
+  rock: "#B6A136",
+  ghost: "#735797",
+  dragon: "#6F35FC",
+  dark: "#705746",
+  steel: "#B7B7CE",
+  fairy: "#D685AD",
+};
 
 type DragPayload =
   | { source: "pool"; pokemonId: string }
   | { source: "home"; pokemonId: string; homeId: string };
+
+type WorkflowView = "areas" | "home" | "pokemon";
 
 function habitatOf(home: Home): string {
   const anchor = pokemonById.get(home.pokemonIds[0]);
@@ -30,6 +53,50 @@ function getAnchor(home?: Home): Pokemon | undefined {
 
 function countAreaPokemon(area: Area): number {
   return area.homes.reduce((total, home) => total + home.pokemonIds.length, 0);
+}
+
+function compatibilityScore(anchor: Pokemon | undefined, candidate: Pokemon): number {
+  if (!anchor) return 0;
+  const habitatScore = candidate.normalizedHabitat === anchor.normalizedHabitat ? 1000 : 0;
+  return habitatScore + sharedFavorites(anchor, candidate) * 100;
+}
+
+function normalizeText(value: string): string {
+  return value.trim().toLocaleLowerCase();
+}
+
+function specialtyMatches(entry: Pokemon, specialtyFilter: string): boolean {
+  const normalizedFilter = normalizeText(specialtyFilter);
+  if (!normalizedFilter) return true;
+  return entry.specialties.some((specialty) => {
+    const normalizedSpecialty = normalizeText(specialty);
+    if (normalizedFilter === "gather") return normalizedSpecialty.startsWith("gather");
+    return normalizedSpecialty === normalizedFilter;
+  });
+}
+
+function pokemonCardStyle(types?: string[]): CSSProperties | undefined {
+  const colors = types?.map((type) => TYPE_COLORS[type]).filter(Boolean);
+  const color = colors?.[0];
+  if (!color) return undefined;
+  return {
+    "--type-color": color,
+    "--type-color-secondary": colors[1] ?? color,
+  } as CSSProperties;
+}
+
+function awesomeSet(home: Home): Set<string> {
+  return new Set(home.awesomePokemonIds);
+}
+
+function isPokemonAwesome(home: Home, pokemonId: string): boolean {
+  return awesomeSet(home).has(pokemonId);
+}
+
+function isHomeAwesome(home: Home): boolean {
+  if (!home.pokemonIds.length) return false;
+  const awesomeIds = awesomeSet(home);
+  return home.pokemonIds.every((pokemonId) => awesomeIds.has(pokemonId));
 }
 
 function findHome(state: AssignmentState, homeId?: string): { area: Area; home: Home } | undefined {
@@ -49,6 +116,7 @@ function removePokemonEverywhere(state: AssignmentState, pokemonId: string): Ass
       homes: area.homes.map((home) => ({
         ...home,
         pokemonIds: home.pokemonIds.filter((id) => id !== pokemonId),
+        awesomePokemonIds: home.awesomePokemonIds.filter((id) => id !== pokemonId),
       })),
     })),
   };
@@ -84,8 +152,57 @@ function PokemonLine({ entry, anchor }: { entry: Pokemon; anchor?: Pokemon }) {
   );
 }
 
+function FavoriteList({ entry, anchor }: { entry: Pokemon; anchor?: Pokemon }) {
+  const anchorFavorites = new Set(anchor?.normalizedFavorites ?? []);
+  return (
+    <p className="favorite-list">
+      Favorites:{" "}
+      {entry.favorites.map((favorite, index) => {
+        const shared = anchorFavorites.has(entry.normalizedFavorites[index]);
+        return (
+          <span key={favorite} className={shared ? "shared-favorite" : undefined}>
+            {favorite}
+            {index < entry.favorites.length - 1 ? ", " : ""}
+          </span>
+        );
+      })}
+    </p>
+  );
+}
+
+function SpecialtyList({ entry }: { entry: Pokemon }) {
+  return (
+    <p className="specialty-list">
+      Specialties:{" "}
+      {entry.specialties.length ? (
+        entry.specialties.map((specialty) => (
+          <span key={specialty} className="specialty-chip">
+            {specialty}
+          </span>
+        ))
+      ) : (
+        <span>None</span>
+      )}
+    </p>
+  );
+}
+
+function TypeList({ types }: { types?: string[] }) {
+  if (!types?.length) return null;
+  return (
+    <div className="type-list" aria-label="Pokemon types">
+      {types.map((type) => (
+        <span key={type} className="type-chip" style={pokemonCardStyle([type])}>
+          {type}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function App() {
   const [assignments, setAssignments] = useState(loadAssignments);
+  const [activeAreaId, setActiveAreaId] = useState(() => assignments.areas[0]?.id ?? "");
   const [selectedHomeId, setSelectedHomeId] = useState<string>();
   const [expandedAreas, setExpandedAreas] = useState<Set<string>>(() => new Set(assignments.areas.map((area) => area.id)));
   const [expandedHomes, setExpandedHomes] = useState<Set<string>>(() => new Set());
@@ -93,12 +210,24 @@ export function App() {
   const [habitatFilter, setHabitatFilter] = useState("");
   const [favoriteFilter, setFavoriteFilter] = useState("");
   const [specialtyFilter, setSpecialtyFilter] = useState("");
+  const [workflowView, setWorkflowView] = useState<WorkflowView>("areas");
+  const [targetSlotIndex, setTargetSlotIndex] = useState<number>();
   const [message, setMessage] = useState("");
 
   const selected = findHome(assignments, selectedHomeId);
+  const activeArea = assignments.areas.find((area) => area.id === activeAreaId) ?? assignments.areas[0];
   const selectedHome = selected?.home;
   const selectedAnchor = getAnchor(selectedHome);
+  const typedQuery = query.trim();
   const hasAvailableFilters = Boolean(query || habitatFilter || favoriteFilter || specialtyFilter);
+  const pickerResultKey = [
+    selectedHomeId ?? "no-home",
+    selectedAnchor?.id ?? "no-anchor",
+    typedQuery.toLocaleLowerCase(),
+    habitatFilter,
+    favoriteFilter,
+    specialtyFilter,
+  ].join("|");
 
   useEffect(() => {
     saveAssignments(assignments);
@@ -117,6 +246,20 @@ export function App() {
     () => Array.from(new Set(pokemon.flatMap((entry) => entry.favorites))).sort(),
     [],
   );
+  const specialties = useMemo(() => {
+    const pinned = ["Litter", "Gather"];
+    const allSpecialties = Array.from(new Set(pokemon.flatMap((entry) => entry.specialties))).sort((a, b) =>
+      a.localeCompare(b),
+    );
+    return [
+      ...pinned.filter((specialty) =>
+        allSpecialties.some((candidate) => normalizeText(candidate) === normalizeText(specialty)),
+      ),
+      ...allSpecialties.filter(
+        (specialty) => !pinned.some((pinnedSpecialty) => normalizeText(pinnedSpecialty) === normalizeText(specialty)),
+      ),
+    ];
+  }, []);
 
   const availablePokemon = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
@@ -124,26 +267,27 @@ export function App() {
       .filter((entry) => !assignedIds.has(entry.id))
       .filter((entry) => {
         if (!normalizedQuery) return true;
-        return entry.name.toLocaleLowerCase().includes(normalizedQuery) || entry.displayNumber.includes(normalizedQuery);
+        return entry.name.toLocaleLowerCase().includes(normalizedQuery);
       })
       .filter((entry) => normalizedQuery || !habitatFilter || entry.idealHabitat === habitatFilter)
       .filter((entry) => normalizedQuery || !favoriteFilter || entry.favorites.includes(favoriteFilter))
       .filter((entry) => {
         if (normalizedQuery) return true;
         if (!specialtyFilter) return true;
-        return specialtyBadges(entry).includes(specialtyFilter as "Litter" | "Gather");
+        return specialtyMatches(entry, specialtyFilter);
       })
       .sort((a, b) => {
+        if (normalizedQuery) return a.number - b.number;
         if (!selectedAnchor) return a.number - b.number;
-        const habitatDelta =
-          Number(b.normalizedHabitat === selectedAnchor.normalizedHabitat) -
-          Number(a.normalizedHabitat === selectedAnchor.normalizedHabitat);
-        if (habitatDelta) return habitatDelta;
-        const sharedDelta = sharedFavorites(selectedAnchor, b) - sharedFavorites(selectedAnchor, a);
-        if (sharedDelta) return sharedDelta;
+        const scoreDelta = compatibilityScore(selectedAnchor, b) - compatibilityScore(selectedAnchor, a);
+        if (scoreDelta) return scoreDelta;
         return a.number - b.number;
       });
   }, [assignedIds, favoriteFilter, habitatFilter, query, selectedAnchor, specialtyFilter]);
+
+  function updateQuery(value: string) {
+    setQuery(value);
+  }
 
   function updateAssignments(updater: (state: AssignmentState) => AssignmentState) {
     setAssignments((current) => updater(current));
@@ -157,12 +301,39 @@ export function App() {
       ...state,
       areas: state.areas.map((area) =>
         area.id === areaId
-          ? { ...area, homes: [...area.homes, { id, name, size: 4, pokemonIds: [] }] }
+          ? { ...area, homes: [...area.homes, { id, name, size: 4, pokemonIds: [], awesomePokemonIds: [] }] }
           : area,
       ),
     }));
+    setActiveAreaId(areaId);
     setSelectedHomeId(id);
     setExpandedHomes((current) => new Set(current).add(id));
+    clearAvailableFilters();
+    setTargetSlotIndex(undefined);
+    setWorkflowView("home");
+  }
+
+  function selectArea(areaId: string) {
+    const area = assignments.areas.find((candidate) => candidate.id === areaId);
+    setActiveAreaId(areaId);
+    setExpandedAreas((current) => new Set(current).add(areaId));
+    setSelectedHomeId(area?.homes[0]?.id);
+    setTargetSlotIndex(undefined);
+    clearAvailableFilters();
+    setWorkflowView(area?.homes[0] ? "home" : "areas");
+  }
+
+  function selectHome(homeId: string) {
+    const match = findHome(assignments, homeId);
+    if (match) {
+      setActiveAreaId(match.area.id);
+      setExpandedAreas((current) => new Set(current).add(match.area.id));
+      setExpandedHomes((current) => new Set(current).add(homeId));
+    }
+    setSelectedHomeId(homeId || undefined);
+    setTargetSlotIndex(undefined);
+    clearAvailableFilters();
+    setWorkflowView(homeId ? "home" : "areas");
   }
 
   function patchHome(homeId: string, patch: Partial<Home>) {
@@ -194,10 +365,23 @@ export function App() {
     setSpecialtyFilter("");
   }
 
+  function openPokemonPicker(index?: number) {
+    if (!selectedHome) {
+      setMessage("Select or add a home first.");
+      setWorkflowView("areas");
+      return;
+    }
+    setTargetSlotIndex(index);
+    clearAvailableFilters();
+    setWorkflowView("pokemon");
+    setMessage("");
+  }
+
   function assignToHome(pokemonId: string, homeId: string, index?: number): boolean {
     const target = findHome(assignments, homeId)?.home;
     if (!target) return false;
     const alreadyInTarget = target.pokemonIds.includes(pokemonId);
+    const keepAwesome = alreadyInTarget && isPokemonAwesome(target, pokemonId);
     if (!alreadyInTarget && target.pokemonIds.length >= target.size) {
       setMessage(`${target.name} is full.`);
       return false;
@@ -214,7 +398,11 @@ export function App() {
             const nextIds = [...home.pokemonIds];
             const insertAt = index === undefined ? nextIds.length : Math.max(0, Math.min(index, nextIds.length));
             nextIds.splice(insertAt, 0, pokemonId);
-            return { ...home, pokemonIds: nextIds };
+            return {
+              ...home,
+              pokemonIds: nextIds,
+              awesomePokemonIds: keepAwesome ? [...home.awesomePokemonIds, pokemonId] : home.awesomePokemonIds,
+            };
           }),
         })),
       };
@@ -223,18 +411,54 @@ export function App() {
     return true;
   }
 
+  function choosePokemon(entry: Pokemon) {
+    if (!selectedHome) {
+      setMessage("Select an area and home first.");
+      setWorkflowView("areas");
+      return;
+    }
+    if (assignToHome(entry.id, selectedHome.id, targetSlotIndex)) {
+      clearAvailableFilters();
+      setTargetSlotIndex(undefined);
+      setWorkflowView("home");
+      setMessage(`${entry.name} added to ${selectedHome.name}.`);
+    }
+  }
+
   function returnToPool(pokemonId: string) {
     updateAssignments((state) => removePokemonEverywhere(state, pokemonId));
   }
 
+  function toggleAwesome(homeId: string, pokemonId: string, awesome: boolean) {
+    updateAssignments((state) => ({
+      ...state,
+      areas: state.areas.map((area) => ({
+        ...area,
+        homes: area.homes.map((home) => {
+          if (home.id !== homeId) return home;
+          const current = awesomeSet(home);
+          if (awesome) current.add(pokemonId);
+          else current.delete(pokemonId);
+          return {
+            ...home,
+            awesomePokemonIds: home.pokemonIds.filter((id) => current.has(id)),
+          };
+        }),
+      })),
+    }));
+  }
+
   function dragStart(event: React.DragEvent, payload: DragPayload) {
-    event.dataTransfer.setData("application/json", JSON.stringify(payload));
+    const encoded = JSON.stringify(payload);
+    event.dataTransfer.setData("application/json", encoded);
+    event.dataTransfer.setData("text/plain", encoded);
     event.dataTransfer.effectAllowed = "move";
   }
 
   function dragPayload(event: React.DragEvent): DragPayload | undefined {
     try {
-      return JSON.parse(event.dataTransfer.getData("application/json")) as DragPayload;
+      const encoded = event.dataTransfer.getData("application/json") || event.dataTransfer.getData("text/plain");
+      return JSON.parse(encoded) as DragPayload;
     } catch {
       return undefined;
     }
@@ -267,6 +491,7 @@ export function App() {
                     return `
                       <div class="home">
                         <strong>${home.name} (${home.pokemonIds.length}/${home.size}) - ${habitatOf(home)}</strong>
+                        ${isHomeAwesome(home) ? `<span class="badge">Awesome Home</span>` : ""}
                         <ul>
                           ${
                             home.pokemonIds
@@ -278,7 +503,8 @@ export function App() {
                                     ? `<span class="warning">Habitat mismatch</span>`
                                     : "";
                                 const badges = specialtyBadges(entry).map((badge) => `<span class="badge">${badge}</span>`).join("");
-                                return `<li>${index === 0 ? "* " : ""}${entry.displayNumber} ${entry.name} [${entry.idealHabitat}] ${badges} ${mismatch}</li>`;
+                                const awesome = isPokemonAwesome(home, id) ? `<span class="badge">Awesome</span>` : "";
+                                return `<li>${index === 0 ? "* " : ""}${entry.displayNumber} ${entry.name} [${entry.idealHabitat}] ${badges} ${awesome} ${mismatch}</li>`;
                               })
                               .join("") || "<li>Empty</li>"
                           }
@@ -310,7 +536,37 @@ export function App() {
       </header>
 
       <main className="layout">
-        <aside className="sidebar left">
+        <section className="flow-panel" aria-label="Assignment flow">
+          <div className="workflow-tabs" role="tablist" aria-label="Assignment steps">
+            <button className={workflowView === "areas" ? "active" : ""} onClick={() => setWorkflowView("areas")}>
+              1 Areas
+            </button>
+            <button
+              className={workflowView === "home" ? "active" : ""}
+              disabled={!selectedHome}
+              onClick={() => setWorkflowView("home")}
+            >
+              2 Home
+            </button>
+            <button
+              className={workflowView === "pokemon" ? "active" : ""}
+              disabled={!selectedHome}
+              onClick={() => openPokemonPicker()}
+            >
+              3 Pokemon
+            </button>
+          </div>
+          <button onClick={() => activeArea && addHome(activeArea.id)}>Add Home</button>
+          <span>
+            {workflowView === "pokemon" && selectedHome
+              ? `Adding to ${selectedHome.name}${targetSlotIndex === undefined ? "" : ` slot ${targetSlotIndex + 1}`}.`
+              : selectedHome
+                ? `${selected?.area.name ?? activeArea?.name ?? "Area"} / ${selectedHome.name}`
+                : "Open an area, then add or select a home."}
+          </span>
+        </section>
+
+        <aside className={`sidebar left workflow-section ${workflowView === "areas" ? "workflow-active" : ""}`}>
           <h2>Areas</h2>
           {assignments.areas.map((area) => {
             const areaOpen = expandedAreas.has(area.id);
@@ -341,10 +597,11 @@ export function App() {
                         const entry = pokemonById.get(id);
                         return anchor && entry && entry.normalizedHabitat !== anchor.normalizedHabitat;
                       });
+                      const homeAwesome = isHomeAwesome(home);
                       return (
                         <div
                           key={home.id}
-                          className={`home-node ${selectedHomeId === home.id ? "selected" : ""}`}
+                          className={`home-node ${selectedHomeId === home.id ? "selected" : ""} ${homeAwesome ? "awesome-home" : ""}`}
                           onDragOver={(event) => event.preventDefault()}
                           onDrop={(event) => {
                             event.preventDefault();
@@ -354,7 +611,7 @@ export function App() {
                             }
                           }}
                         >
-                          <div className="home-row" onClick={() => setSelectedHomeId(home.id)}>
+                          <div className="home-row" onClick={() => selectHome(home.id)}>
                             <button
                               className="icon-button"
                               onClick={(event) => {
@@ -368,7 +625,8 @@ export function App() {
                             >
                               {homeOpen ? "v" : ">"}
                             </button>
-                            <span>{home.name} ({home.pokemonIds.length}/{home.size}) - {habitatOf(home)}</span>
+                            <span className="home-title">{home.name} ({home.pokemonIds.length}/{home.size}) - {habitatOf(home)}</span>
+                            {homeAwesome ? <span className="awesome-home-badge" title="All assigned Pokemon have awesome opinions here.">Awesome</span> : null}
                             {hasMismatch ? <span className="warning" title="One or more Pokemon do not match the anchor habitat.">!</span> : null}
                           </div>
                           {homeOpen ? (
@@ -384,6 +642,7 @@ export function App() {
                                   >
                                     {index === 0 ? <span title="Anchor Pokemon">*</span> : null}
                                     <PokemonLine entry={entry} anchor={anchor} />
+                                    {isPokemonAwesome(home, id) ? <span className="awesome-inline">Awesome</span> : null}
                                   </div>
                                 );
                               })}
@@ -399,7 +658,7 @@ export function App() {
           })}
         </aside>
 
-        <section className="panel">
+        <section className={`panel workflow-section ${workflowView === "home" ? "workflow-active" : ""} ${selectedHome && isHomeAwesome(selectedHome) ? "awesome-home-panel" : ""}`}>
           {selected && selectedHome ? (
             <>
               <div className="panel-heading">
@@ -436,6 +695,13 @@ export function App() {
                 </label>
                 <span>Habitat: <strong>{habitatOf(selectedHome)}</strong></span>
                 <span>Anchor: <strong>{selectedAnchor?.name ?? "Unset"}</strong></span>
+                {isHomeAwesome(selectedHome) ? <span className="awesome-home-badge">Awesome Home</span> : null}
+                <button
+                  disabled={selectedHome.pokemonIds.length >= selectedHome.size}
+                  onClick={() => openPokemonPicker()}
+                >
+                  Add Pokemon
+                </button>
               </div>
 
               {message ? <div className="message">{message}</div> : null}
@@ -444,10 +710,23 @@ export function App() {
                 {Array.from({ length: selectedHome.size }).map((_, index) => {
                   const id = selectedHome.pokemonIds[index];
                   const entry = id ? pokemonById.get(id) : undefined;
+                  const entryTypes = entry ? POKEMON_TYPES[entry.id] : undefined;
                   return (
                     <div
                       key={index}
-                      className="slot"
+                      className={`slot ${entry ? "" : "empty-slot-card"}`}
+                      style={pokemonCardStyle(entryTypes)}
+                      role={entry ? undefined : "button"}
+                      tabIndex={entry ? undefined : 0}
+                      onClick={() => {
+                        if (!entry) openPokemonPicker(index);
+                      }}
+                      onKeyDown={(event) => {
+                        if (!entry && (event.key === "Enter" || event.key === " ")) {
+                          event.preventDefault();
+                          openPokemonPicker(index);
+                        }
+                      }}
                       onDragOver={(event) => event.preventDefault()}
                       onDrop={(event) => {
                         event.preventDefault();
@@ -460,15 +739,30 @@ export function App() {
                       {entry ? (
                         <div draggable onDragStart={(event) => dragStart(event, { source: "home", pokemonId: entry.id, homeId: selectedHome.id })}>
                           <div className="slot-actions">
-                            {index === 0 ? <strong title="Anchor Pokemon">* Anchor</strong> : <span>Resident</span>}
+                            <div className="slot-status">
+                              {index === 0 ? <strong title="Anchor Pokemon">* Anchor</strong> : <span>Resident</span>}
+                              <label className="awesome-toggle">
+                                <input
+                                  type="checkbox"
+                                  checked={isPokemonAwesome(selectedHome, entry.id)}
+                                  onChange={(event) => toggleAwesome(selectedHome.id, entry.id, event.currentTarget.checked)}
+                                />
+                                <span className="awesome-box" aria-hidden="true">
+                                  {isPokemonAwesome(selectedHome, entry.id) ? "✓" : ""}
+                                </span>
+                                <span>Awesome</span>
+                              </label>
+                            </div>
                             <button onClick={() => returnToPool(entry.id)}>Return</button>
                           </div>
                           <PokemonLine entry={entry} anchor={selectedAnchor} />
-                          <p>Favorites: {entry.favorites.join(", ")}</p>
+                          <TypeList types={entryTypes} />
+                          <SpecialtyList entry={entry} />
+                          <FavoriteList entry={entry} anchor={selectedAnchor} />
                           <p>Food: {entry.favoriteFood}</p>
                         </div>
                       ) : (
-                        <span className="empty-slot">Empty slot</span>
+                        <span className="empty-slot">Tap to add Pokemon</span>
                       )}
                     </div>
                   );
@@ -484,7 +778,7 @@ export function App() {
         </section>
 
         <aside
-          className="sidebar right"
+          className={`sidebar right workflow-section ${workflowView === "pokemon" ? "workflow-active" : ""}`}
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => {
             event.preventDefault();
@@ -492,8 +786,25 @@ export function App() {
             if (payload) returnToPool(payload.pokemonId);
           }}
         >
-          <h2>Available Pokemon</h2>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name or number" />
+          <div className="picker-heading">
+            <button onClick={() => setWorkflowView(selectedHome ? "home" : "areas")}>Back</button>
+            <h2>{selectedHome ? `Add to ${selectedHome.name}` : "Available Pokemon"}</h2>
+          </div>
+          {selectedAnchor ? (
+            <div className="sort-note">
+              Anchor: {selectedAnchor.name} [{selectedAnchor.idealHabitat}]
+            </div>
+          ) : null}
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => updateQuery(event.currentTarget.value)}
+            onInput={(event) => updateQuery(event.currentTarget.value)}
+            placeholder="Search by Pokemon name"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+          />
           <select value={habitatFilter} onChange={(event) => setHabitatFilter(event.target.value)}>
             <option value="">All habitats</option>
             {habitats.map((habitat) => <option key={habitat}>{habitat}</option>)}
@@ -504,8 +815,11 @@ export function App() {
           </select>
           <select value={specialtyFilter} onChange={(event) => setSpecialtyFilter(event.target.value)}>
             <option value="">All specialties</option>
-            <option value="Litter">Litter</option>
-            <option value="Gather">Gather</option>
+            {specialties.map((specialty) => (
+              <option key={specialty} value={specialty}>
+                {specialty}
+              </option>
+            ))}
           </select>
           <div className="pool-summary">
             <span>
@@ -518,25 +832,47 @@ export function App() {
               Sorted for {selectedAnchor.name}: same habitat first, then shared favorites.
             </div>
           ) : null}
+          {typedQuery ? (
+            <div className="sort-note">
+              Searching names containing "{typedQuery}".
+            </div>
+          ) : null}
 
-          <div className="available-list">
-            {availablePokemon.map((entry) => (
-              <article
-                key={entry.id}
-                className="pokemon-card"
-                draggable
-                onDragStart={(event) => dragStart(event, { source: "pool", pokemonId: entry.id })}
-              >
-                <PokemonLine entry={entry} anchor={selectedAnchor} />
-                <p>Favorites: {entry.favorites.join(", ")}</p>
-                <p>Food: {entry.favoriteFood}</p>
-                {selectedAnchor ? (
-                  <small>
-                    {compatibilityLabel(selectedAnchor, entry)} - {sharedFavorites(selectedAnchor, entry)} shared favorites
-                  </small>
-                ) : null}
-              </article>
-            ))}
+          <div key={pickerResultKey} className="available-list">
+            {availablePokemon.map((entry) => {
+              const entryTypes = POKEMON_TYPES[entry.id];
+              return (
+                <article
+                  key={entry.id}
+                  className="pokemon-card"
+                  style={pokemonCardStyle(entryTypes)}
+                  draggable
+                  onDragStart={(event) => dragStart(event, { source: "pool", pokemonId: entry.id })}
+                  onClick={() => choosePokemon(entry)}
+                >
+                  <PokemonLine entry={entry} anchor={selectedAnchor} />
+                  <TypeList types={entryTypes} />
+                  <SpecialtyList entry={entry} />
+                  <FavoriteList entry={entry} anchor={selectedAnchor} />
+                  <p>Food: {entry.favoriteFood}</p>
+                  <button
+                    type="button"
+                    disabled={!selectedHome}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      choosePokemon(entry);
+                    }}
+                  >
+                    Add to Home
+                  </button>
+                  {selectedAnchor ? (
+                    <small>
+                      {compatibilityLabel(selectedAnchor, entry)} - {sharedFavorites(selectedAnchor, entry)} shared favorites
+                    </small>
+                  ) : null}
+                </article>
+              );
+            })}
           </div>
         </aside>
       </main>

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Pokopia Community Builder</string>
+    <string name="title_activity_main">Pokopia Community Builder</string>
+    <string name="package_name">com.itaylor1645.pokopiacommunitybuilder</string>
+    <string name="custom_url_scheme">com.itaylor1645.pokopiacommunitybuilder</string>
+</resources>

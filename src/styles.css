@@ -34,6 +34,11 @@ button:hover {
   border-color: #89a494;
 }
 
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 input,
 select {
   background: #151c19;
@@ -83,7 +88,11 @@ small {
 
 .layout {
   display: grid;
+  grid-template-areas:
+    "flow flow flow"
+    "left panel right";
   grid-template-columns: minmax(260px, 330px) minmax(380px, 1fr) minmax(300px, 390px);
+  grid-template-rows: auto 1fr;
   height: calc(100vh - 74px);
   min-height: 600px;
 }
@@ -96,10 +105,12 @@ small {
 
 .left {
   border-right: 1px solid #2c3933;
+  grid-area: left;
 }
 
 .right {
   border-left: 1px solid #2c3933;
+  grid-area: right;
 }
 
 .sidebar {
@@ -108,6 +119,44 @@ small {
 
 .panel {
   background: #101513;
+  grid-area: panel;
+}
+
+.awesome-home-panel {
+  box-shadow: inset 0 0 0 2px #d6a647;
+}
+
+.flow-panel {
+  align-items: center;
+  background: #18211d;
+  border-bottom: 1px solid #2c3933;
+  display: grid;
+  gap: 10px;
+  grid-area: flow;
+  grid-template-columns: minmax(280px, 1fr) auto minmax(190px, 1fr);
+  padding: 10px 14px;
+}
+
+.flow-panel label {
+  color: #a5b6ad;
+  display: grid;
+  gap: 4px;
+}
+
+.flow-panel span {
+  color: #c8d8cf;
+  line-height: 1.3;
+}
+
+.workflow-tabs {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.workflow-tabs button.active {
+  background: #31543c;
+  border-color: #8ed2a2;
 }
 
 .tree-group,
@@ -138,7 +187,7 @@ small {
 }
 
 .area-row strong,
-.home-row span {
+.home-title {
   flex: 1;
 }
 
@@ -161,6 +210,18 @@ small {
 .home-node.selected {
   background: #23332b;
   border-color: #75a084;
+}
+
+.home-node.awesome-home {
+  background:
+    linear-gradient(105deg, color-mix(in srgb, #d6a647 24%, transparent), transparent 70%),
+    #211d12;
+  border-color: #d6a647;
+  box-shadow: 0 0 0 1px color-mix(in srgb, #d6a647 60%, transparent);
+}
+
+.home-node.selected.awesome-home {
+  border-color: #ffd469;
 }
 
 .tree-pokemon {
@@ -215,15 +276,42 @@ small {
 }
 
 .slot {
-  background: #171f1b;
-  border: 1px solid #2f3c36;
+  background:
+    linear-gradient(
+      115deg,
+      color-mix(in srgb, var(--type-color, #171f1b) 48%, #171f1b) 0%,
+      color-mix(in srgb, var(--type-color, #171f1b) 30%, #171f1b) 44%,
+      color-mix(in srgb, var(--type-color-secondary, var(--type-color, #171f1b)) 46%, #171f1b) 56%,
+      color-mix(in srgb, var(--type-color-secondary, var(--type-color, #171f1b)) 30%, #171f1b) 100%
+    );
+  border: 1px solid color-mix(in srgb, var(--type-color-secondary, var(--type-color, #2f3c36)) 62%, #2f3c36);
   min-height: 110px;
   padding: 12px;
 }
 
+.empty-slot-card {
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.empty-slot-card:hover,
+.empty-slot-card:focus {
+  border-color: #8ed2a2;
+  outline: none;
+}
+
 .slot-actions {
+  flex-wrap: wrap;
   justify-content: space-between;
   margin-bottom: 8px;
+}
+
+.slot-status {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .empty-slot,
@@ -242,6 +330,12 @@ small {
 .right {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.picker-heading {
+  align-items: center;
+  display: flex;
   gap: 8px;
 }
 
@@ -269,8 +363,15 @@ small {
 }
 
 .pokemon-card {
-  background: #171f1b;
-  border: 1px solid #2f3c36;
+  background:
+    linear-gradient(
+      115deg,
+      color-mix(in srgb, var(--type-color, #171f1b) 52%, #171f1b) 0%,
+      color-mix(in srgb, var(--type-color, #171f1b) 32%, #171f1b) 44%,
+      color-mix(in srgb, var(--type-color-secondary, var(--type-color, #171f1b)) 50%, #171f1b) 56%,
+      color-mix(in srgb, var(--type-color-secondary, var(--type-color, #171f1b)) 32%, #171f1b) 100%
+    );
+  border: 1px solid color-mix(in srgb, var(--type-color-secondary, var(--type-color, #2f3c36)) 66%, #2f3c36);
   display: grid;
   gap: 5px;
   padding: 10px;
@@ -278,6 +379,103 @@ small {
 
 .pokemon-card:hover {
   border-color: #75a084;
+}
+
+.pokemon-card button {
+  justify-self: start;
+}
+
+.favorite-list {
+  line-height: 1.45;
+}
+
+.shared-favorite {
+  background: #284a32;
+  border: 1px solid #75a084;
+  border-radius: 4px;
+  color: #dff8e6;
+  font-weight: 700;
+  padding: 0 3px;
+}
+
+.specialty-list {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  line-height: 1.35;
+}
+
+.specialty-chip {
+  background: #202b35;
+  border: 1px solid #547086;
+  border-radius: 4px;
+  color: #d7ecff;
+  padding: 0 4px;
+}
+
+.type-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.type-chip {
+  background: color-mix(in srgb, var(--type-color, #75a084) 78%, #111614);
+  border: 1px solid color-mix(in srgb, var(--type-color, #75a084) 72%, white);
+  border-radius: 999px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 4px 7px;
+  text-transform: capitalize;
+}
+
+.awesome-toggle {
+  align-items: center;
+  background: #251f12;
+  border: 1px solid #d6a647;
+  border-radius: 6px;
+  color: #ffe7a8;
+  cursor: pointer;
+  display: inline-flex;
+  font-weight: 700;
+  gap: 5px;
+  min-height: 28px;
+  padding: 3px 7px;
+}
+
+.awesome-toggle input {
+  height: 1px;
+  opacity: 0;
+  position: absolute;
+  width: 1px;
+}
+
+.awesome-box {
+  align-items: center;
+  background: #111614;
+  border: 1px solid #d6a647;
+  border-radius: 3px;
+  color: #ffe7a8;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 900;
+  height: 16px;
+  justify-content: center;
+  line-height: 1;
+  width: 16px;
+}
+
+.awesome-toggle:has(input:checked) {
+  background: #4a3912;
+  border-color: #ffd469;
+}
+
+.awesome-toggle:has(input:focus-visible) {
+  outline: 2px solid #ffd469;
+  outline-offset: 2px;
 }
 
 .pokemon-line {
@@ -315,19 +513,62 @@ small {
   font-weight: 700;
 }
 
+.awesome-home-badge,
+.awesome-inline {
+  background: #4a3912;
+  border: 1px solid #d6a647;
+  border-radius: 999px;
+  color: #ffe7a8;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 7px;
+}
+
 .missing {
   color: #ff9c91;
 }
 
 @media (max-width: 1040px) {
   .layout {
+    grid-template-areas:
+      "flow"
+      "left"
+      "panel"
+      "right";
     grid-template-columns: 1fr;
+    grid-template-rows: auto;
     height: auto;
+  }
+
+  .flow-panel {
+    align-items: stretch;
+    grid-template-columns: 1fr;
+    position: sticky;
+    top: 0;
+    z-index: 2;
   }
 
   .sidebar,
   .panel {
     border: 0;
-    min-height: 420px;
+    min-height: auto;
+  }
+
+  .workflow-section {
+    display: none;
+  }
+
+  .workflow-section.workflow-active {
+    display: flex;
+  }
+
+  .panel.workflow-active {
+    display: block;
+  }
+
+  .left.workflow-active {
+    display: block;
   }
 }
